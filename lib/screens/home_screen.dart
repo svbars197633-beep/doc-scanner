@@ -58,14 +58,28 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       await _savePages(paths);
-    } catch (_) {
-      _showMessage(
-        'Не удалось открыть сканер. Проверьте камеру и сервисы Google Play.',
-      );
+    } catch (scanError) {
+      await _captureWithCamera(scanError);
     } finally {
       if (mounted) {
         setState(() => _busy = false);
       }
+    }
+  }
+
+  Future<void> _captureWithCamera(Object scanError) async {
+    try {
+      final path = await widget.services.camera.takePhoto();
+      if (path == null || path.isEmpty) {
+        return;
+      }
+      await _savePages([path]);
+    } catch (cameraError) {
+      _showMessage(
+        'Не удалось открыть сканер. ${describeScanError(scanError)}. '
+        'Камера: ${describeScanError(cameraError)}',
+        long: true,
+      );
     }
   }
 
@@ -170,11 +184,16 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _showMessage(String text) {
+  void _showMessage(String text, {bool long = false}) {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        duration: Duration(seconds: long ? 12 : 4),
+      ),
+    );
   }
 
   Future<void> _openDocument(ScanDocument document) async {

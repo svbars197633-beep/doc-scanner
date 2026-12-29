@@ -57,6 +57,7 @@ void main() {
           scanner: _FakeScanner(),
           gallery: gallery,
           sharer: sharer,
+          camera: _FakeCamera(),
         ),
       ),
     );
@@ -120,6 +121,7 @@ void main() {
           scanner: _FakeScanner(),
           gallery: gallery,
           sharer: sharer,
+          camera: _FakeCamera(),
         ),
       ),
     );
@@ -149,6 +151,71 @@ void main() {
     await _settle(tester);
     await tester.tap(find.text('Удалить'));
     await _waitFor(tester, () => store.documents.isEmpty);
+    expect(store.documents, isEmpty);
+  });
+
+  testWidgets('camera scan failure falls back to a plain photo', (tester) async {
+    final page = await tester.runAsync(
+      () => _writeSamplePage(temp, 'camera.png', 'Камера'),
+    );
+    expect(page, isNotNull);
+    final camera = _FakeCamera()..path = page;
+
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ScanDocApp(
+        store: store,
+        services: ScanServices(
+          scanner: _FailingScanner(),
+          gallery: gallery,
+          sharer: sharer,
+          camera: camera,
+        ),
+      ),
+    );
+    await _settle(tester);
+
+    await tester.tap(find.byKey(const Key('scan-camera')));
+    await _waitFor(
+      tester,
+      () =>
+          store.documents.isNotEmpty &&
+          find.text(store.documents.single.name).evaluate().isNotEmpty,
+    );
+
+    expect(camera.calls, 1);
+    expect(store.documents, hasLength(1));
+    expect(store.documents.single.pageCount, 1);
+  });
+
+  testWidgets('scanner and camera errors are shown with their text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ScanDocApp(
+        store: store,
+        services: ScanServices(
+          scanner: _FailingScanner(),
+          gallery: gallery,
+          sharer: sharer,
+          camera: _FailingCamera(),
+        ),
+      ),
+    );
+    await _settle(tester);
+
+    await tester.tap(find.byKey(const Key('scan-camera')));
+    await _waitFor(
+      tester,
+      () => find.textContaining('scanner failed').evaluate().isNotEmpty,
+    );
+
+    expect(find.textContaining('Exception: scanner failed'), findsOneWidget);
+    expect(find.textContaining('Камера: Exception: camera failed'), findsOneWidget);
     expect(store.documents, isEmpty);
   });
 }
@@ -235,6 +302,31 @@ Future<String> _writeSamplePage(Directory dir, String name, String title) async 
 class _FakeScanner implements DocumentScanner {
   @override
   Future<List<String>?> scan() async => null;
+}
+
+class _FailingScanner implements DocumentScanner {
+  @override
+  Future<List<String>?> scan() async {
+    throw Exception('scanner failed');
+  }
+}
+
+class _FakeCamera implements CameraCapture {
+  String? path;
+  int calls = 0;
+
+  @override
+  Future<String?> takePhoto() async {
+    calls += 1;
+    return path;
+  }
+}
+
+class _FailingCamera implements CameraCapture {
+  @override
+  Future<String?> takePhoto() async {
+    throw Exception('camera failed');
+  }
 }
 
 class _FakeGallery implements GalleryPicker {

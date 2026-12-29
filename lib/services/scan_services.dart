@@ -8,6 +8,22 @@ abstract class DocumentScanner {
   Future<List<String>?> scan();
 }
 
+abstract class CameraCapture {
+  Future<String?> takePhoto();
+}
+
+/// Short text for the on-screen error, including the plugin code when there is one.
+String describeScanError(Object error) {
+  if (error is CunningDocumentScannerException) {
+    final code = error.code;
+    if (code == null || code.isEmpty) {
+      return error.message;
+    }
+    return '$code: ${error.message}';
+  }
+  return error.toString();
+}
+
 abstract class GalleryPicker {
   Future<List<String>> pickImages();
 
@@ -28,6 +44,18 @@ class PluginDocumentScanner implements DocumentScanner {
       return null;
     }
     return result.images;
+  }
+}
+
+class PluginCameraCapture implements CameraCapture {
+  PluginCameraCapture({ImagePicker? picker}) : _picker = picker ?? ImagePicker();
+
+  final ImagePicker _picker;
+
+  @override
+  Future<String?> takePhoto() async {
+    final file = await _picker.pickImage(source: ImageSource.camera);
+    return file?.path;
   }
 }
 
@@ -80,17 +108,20 @@ class ScanServices {
     required this.scanner,
     required this.gallery,
     required this.sharer,
+    required this.camera,
   });
 
   final DocumentScanner scanner;
   final GalleryPicker gallery;
   final FileSharer sharer;
+  final CameraCapture camera;
 
   factory ScanServices.plugins() {
     return ScanServices(
       scanner: PluginDocumentScanner(),
       gallery: PluginGalleryPicker(),
       sharer: PluginFileSharer(),
+      camera: PluginCameraCapture(),
     );
   }
 }
